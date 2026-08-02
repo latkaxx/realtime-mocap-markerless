@@ -2,10 +2,12 @@ import cv2
 import time
 from src.camera import Camera
 from src.pose_detector import PoseDetector
+from src.pose_visualizer import PoseVisualizer
 
 def main():
     camera = Camera(camera_index=0)
     detector = PoseDetector(model_path="models/pose_landmarker_full.task")
+    visualizer = PoseVisualizer()
 
     print("Tap 'q' to quit the camera feed.")
 
@@ -19,14 +21,7 @@ def main():
             timestamp_ms = int(time.time() * 1000)
             detection_result = detector.detect_pose(frame, timestamp_ms)
 
-            landmarks = detection_result.pose_landmarks
-            if landmarks and len(landmarks) > 0:
-                person_landmarks = landmarks[0]
-                for landmark in person_landmarks:
-                    x = int(landmark.x * frame.shape[1])
-                    y = int(landmark.y * frame.shape[0])
-                    cv2.circle(frame, (x, y), 5, (0, 255, 0), -1)
-                    print(f"Landmark detected at: ({x}, {y})")
+            frame = visualizer.draw_landmarks(frame, detection_result)
 
             cv2.imshow("Real-Time MoCap - Camera Stream", frame)
             if cv2.waitKey(1) & 0xFF == ord('q'):
