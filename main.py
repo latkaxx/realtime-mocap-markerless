@@ -4,13 +4,20 @@ from src.camera import Camera
 from src.pose_detector import PoseDetector
 from src.pose_visualizer import PoseVisualizer
 from src.kinematics import Kinematics
+from src.filter import EMAFilter
+from src.streamer import Streamer
 
 def main():
     camera = Camera(camera_index=0)
     detector = PoseDetector(model_path="models/pose_landmarker_full.task")
     visualizer = PoseVisualizer()
+    streamer = Streamer(port=7000)
 
     print("Tap 'q' to quit the camera feed.")
+
+    wrist_filter = EMAFilter(alpha=0.35)
+    elbow_filter = EMAFilter(alpha=0.35)
+    shoulder_filter = EMAFilter(alpha=0.35)
 
     try:
         while True:
@@ -29,7 +36,22 @@ def main():
                 elbow = (landmarks[14].x, landmarks[14].y)
                 shoulder = (landmarks[12].x, landmarks[12].y)
 
-                angle = Kinematics.calculate_2d_angle(wrist, elbow, shoulder)
+                smoothed_wrist = wrist_filter.filter(wrist)
+                smoothed_elbow = elbow_filter.filter(elbow)
+                smoothed_shoulder = shoulder_filter.filter(shoulder)
+
+                angle = Kinematics.calculate_2d_angle(smoothed_wrist, smoothed_elbow, smoothed_shoulder)
+
+                payload = {
+                    "right_elbow_angle": float(angle),
+                    "landmarks": [
+                        {"x": float(smoothed_wrist[0]), "y": float(smoothed_wrist[1])},
+                        {"x": float(smoothed_elbow[0]), "y": float(smoothed_elbow[1])},
+                        {"x": float(smoothed_shoulder[0]), "y": float(smoothed_shoulder[1])}
+                    ]
+                }
+
+                streamer.send_data(payload)
 
                 cv2.putText(
                     frame, 
@@ -51,6 +73,7 @@ def main():
     finally:
         camera.release()
         detector.close()
+        streamer.close()
         cv2.destroyAllWindows()
 
 if __name__ == "__main__":
